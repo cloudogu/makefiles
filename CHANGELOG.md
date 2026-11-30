@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [v11.3.0] - 2026-11-30
 ### Added
 - [#266] Support for v3 dogus
   - `dogu-apply` builds the dogu and pushes/installs it under a new dev version with `cldk dogu dev-push`
