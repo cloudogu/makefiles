@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- [#266] Support for v3 dogus
+  - `dogu-apply` builds the dogu and pushes/installs it under a new dev version with `cldk dogu dev-push`
+  - `dogu-release` additionally updates `Chart.yaml` and `cldk.yaml` for dogus with a `cldk.yaml` (double release)
+
 ### Updated
 - Update `crane` CLI from v0.21.0.4 to v0.22.1 for interacting with OCI registries
   - this fixes arbitrary bugs and security issues
