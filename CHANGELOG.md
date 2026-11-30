@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `dogu-apply` builds the dogu and pushes/installs it under a new dev version with `cldk dogu dev-push`
   - `dogu-release` additionally updates `Chart.yaml` and `cldk.yaml` for dogus with a `cldk.yaml` (double release)
 
+### Updated
+- Update `crane` CLI from v0.21.0.4 to v0.22.1 for interacting with OCI registries
+  - this fixes arbitrary bugs and security issues
+  - you can find more about crane in their [GitHub release page](https://github.com/google/go-containerregistry/releases)
+
 ## [v11.2.1] - 2026-11-12
 ### Changed
 - [#291] Update `controller-gen` to `v0.23.0` to generate OpenAPI schemas for ssa.
