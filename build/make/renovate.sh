@@ -12,12 +12,13 @@ usage() {
 }
 
 # Prints "NAME=value" for every NAME=value pair of the ENV/ARG instructions on stdin, with quotes removed,
-# and an empty line after each instruction.
+# an empty line after each instruction and "--FROM" for each FROM instruction.
 # Handles several pairs per line and instructions continued with a trailing backslash.
 # Skips ARG without a default and the legacy "ENV NAME value" form.
 read_vars() {
     awk '
         function emit(instruction,    i, c, quote, token, tokens, n) {
+            if (instruction ~ /^[ \t]*[Ff][Rr][Oo][Mm][ \t]/) { print "--FROM"; return }
             if (instruction !~ /^[ \t]*([Ee][Nn][Vv]|[Aa][Rr][Gg])[ \t]/) return
             sub(/^[ \t]*[A-Za-z]+[ \t]+/, "", instruction)
             n = 0; token = ""; quote = ""
@@ -96,23 +97,31 @@ expand() {
     printf '%s' "${result}${value}"
 }
 
-# Fills the associative array named $1 with the expanded variables read from stdin.
-# Like Docker, ${...} only resolves variables from earlier instructions, not from the same one:
-# "ENV A=1 B=${A}" leaves ${A} unresolved.
+# Fills the associative array named $1 with the expanded variables of all stages read from stdin.
+# ${...} only resolves variables from earlier instructions of the same stage, not from the same instruction:
+# "ENV A=1 B=${A}" leaves ${A} unresolved, like Docker does.
+# Every FROM starts with no variables. Docker would inherit them for "FROM <stage>" and global ARGs, this does not.
 load_vars() {
     local -n target="$1"
-    local -A instruction=()
+    local -A stage=() instruction=()
     local name value
     while IFS='=' read -r name value; do
-        if test -n "${name}"; then
-            instruction["${name}"]="$(expand "$1" "${value}")"
-            continue
-        fi
-        for name in "${!instruction[@]}"; do
-            # shellcheck disable=SC2034 # written through the nameref
-            target["${name}"]="${instruction[${name}]}"
-        done
-        instruction=()
+        case "${name}" in
+            --FROM)
+                stage=()
+                ;;
+            "")
+                # shellcheck disable=SC2034 # expand reads stage by name, target is a nameref
+                for name in "${!instruction[@]}"; do
+                    stage["${name}"]="${instruction[${name}]}"
+                    target["${name}"]="${instruction[${name}]}"
+                done
+                instruction=()
+                ;;
+            *)
+                instruction["${name}"]="$(expand stage "${value}")"
+                ;;
+        esac
     done < <(read_vars)
 }
 

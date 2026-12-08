@@ -54,6 +54,9 @@ ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc92
 ([ENV docs](https://docs.docker.com/reference/dockerfile/#environment-replacement)): in `ENV A=1 B=${A}`, `B` does not get `1`.
 So `<PREFIX>_URL` cannot sit in the same instruction as the variables it uses. The target fails with "unresolved variables" if it does.
 
+Each `FROM` starts a stage without variables, so keep all `<PREFIX>_*` variables of a download in one stage.
+Unlike Docker, the target does not inherit variables for `FROM <stage>` or from `ARG`s before the first `FROM`.
+
 Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
 The legacy form `ENV NAME value` (without `=`) is ignored.
 

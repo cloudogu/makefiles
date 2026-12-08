@@ -273,3 +273,21 @@ EOF2
   assert_failure
   assert_output --partial "APP_VERSION"
 }
+
+@test "resolves variables per stage" {
+  cat > Dockerfile << 'EOF2'
+FROM alpine AS one
+ENV APP_VERSION=1.0.0
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip
+ENV APP_CHECKSUM=old
+FROM alpine AS two
+ENV OTHER_URL=https://example.com/other-${APP_VERSION}.zip
+ENV OTHER_CHECKSUM=old
+EOF2
+  commit_all
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "OTHER_URL has unresolved variables"
+}
