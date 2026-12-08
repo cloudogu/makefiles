@@ -203,10 +203,10 @@ EOF
 @test "reads and updates a multi-line ENV instruction with quoted values" {
   cat > Dockerfile << 'EOF2'
 ENV ONE_VERSION=1.0.0 \
-    ONE_URL="https://example.com/one-${ONE_VERSION}.zip" \
+    TWO_VERSION=2.0.0
+ENV ONE_URL="https://example.com/one-${ONE_VERSION}.zip" \
     # a comment inside the instruction
     ONE_CHECKSUM="one" \
-    TWO_VERSION=2.0.0 \
     TWO_URL=https://example.com/two-${TWO_VERSION}.zip \
     TWO_CHECKSUM=two
 RUN true
@@ -218,10 +218,10 @@ EOF2
 
   assert_success
   assert_equal "$(cat Dockerfile)" "ENV ONE_VERSION=1.1.0 \\
-    ONE_URL=\"https://example.com/one-\${ONE_VERSION}.zip\" \\
+    TWO_VERSION=2.1.0
+ENV ONE_URL=\"https://example.com/one-\${ONE_VERSION}.zip\" \\
     # a comment inside the instruction
     ONE_CHECKSUM=\"$(sha https://example.com/one-1.1.0.zip)\" \\
-    TWO_VERSION=2.1.0 \\
     TWO_URL=https://example.com/two-\${TWO_VERSION}.zip \\
     TWO_CHECKSUM=$(sha https://example.com/two-2.1.0.zip)
 RUN true"
@@ -260,4 +260,16 @@ EOF2
   assert_success
   assert_file_contains Dockerfile "^ENV APP_CHECKSUM=$(sha https://example.com/app-1.1.0.zip)\$"
   assert_equal "$(grep -c 'APP_CHECKSUM=keep' Dockerfile)" "3"
+}
+
+@test "fails when the URL uses a variable from the same instruction, like Docker does not resolve it" {
+  cat > Dockerfile << 'EOF2'
+ENV APP_VERSION=1.0.0 APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=old
+EOF2
+  commit_all
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "APP_VERSION"
 }

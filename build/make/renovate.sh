@@ -11,7 +11,8 @@ usage() {
     exit 2
 }
 
-# Prints "NAME=value" for every NAME=value pair of the ENV/ARG instructions on stdin, with quotes removed.
+# Prints "NAME=value" for every NAME=value pair of the ENV/ARG instructions on stdin, with quotes removed,
+# and an empty line after each instruction.
 # Handles several pairs per line and instructions continued with a trailing backslash.
 # Skips ARG without a default and the legacy "ENV NAME value" form.
 read_vars() {
@@ -33,6 +34,7 @@ read_vars() {
             if (n > 0 && tokens[1] !~ /=/) return
             for (i = 1; i <= n; i++)
                 if (tokens[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) print tokens[i]
+            print ""
         }
         # Comment and empty lines neither start nor end an instruction.
         /^[ \t]*(#.*)?$/ { next }
@@ -95,12 +97,22 @@ expand() {
 }
 
 # Fills the associative array named $1 with the expanded variables read from stdin.
+# Like Docker, ${...} only resolves variables from earlier instructions, not from the same one:
+# "ENV A=1 B=${A}" leaves ${A} unresolved.
 load_vars() {
     local -n target="$1"
+    local -A instruction=()
     local name value
     while IFS='=' read -r name value; do
-        # shellcheck disable=SC2034 # written through the nameref
-        target["${name}"]="$(expand "$1" "${value}")"
+        if test -n "${name}"; then
+            instruction["${name}"]="$(expand "$1" "${value}")"
+            continue
+        fi
+        for name in "${!instruction[@]}"; do
+            # shellcheck disable=SC2034 # written through the nameref
+            target["${name}"]="${instruction[${name}]}"
+        done
+        instruction=()
     done < <(read_vars)
 }
 

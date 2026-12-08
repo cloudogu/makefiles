@@ -20,15 +20,42 @@ RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o
 - `<PREFIX>_VERSION` is maintained by Renovate.
 - `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the file. Renovate never touches it.
 - `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
-- One instruction per variable, several `NAME=value` pairs per line and instructions continued with `\` all work, also mixed:
-  ```dockerfile
-  ENV APP_VERSION=1.0.0 \
-      APP_URL="https://example.com/app-${APP_VERSION}.zip" \
-      APP_CHECKSUM="3d45..."
-  ```
-  Quotes around a value are kept when the checksum is updated.
-- The legacy form `ENV NAME value` (without `=`) is ignored.
 - Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
+
+### Supported forms
+
+`ENV` and `ARG` work the same way. The forms can be mixed in one file.
+
+One instruction per variable:
+
+```dockerfile
+ENV APP_VERSION=1.0.0
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip
+ENV APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+```
+
+One instruction continued with `\`:
+
+```dockerfile
+ENV APP_VERSION=1.0.0 \
+    OTHER_VERSION=2.0.0
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip \
+    APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+```
+
+Several variables on one line:
+
+```dockerfile
+ENV APP_VERSION=1.0.0 OTHER_VERSION=2.0.0
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+```
+
+`${...}` only resolves variables from earlier instructions, never from the same one, because Docker does it that way
+([ENV docs](https://docs.docker.com/reference/dockerfile/#environment-replacement)): in `ENV A=1 B=${A}`, `B` does not get `1`.
+So `<PREFIX>_URL` cannot sit in the same instruction as the variables it uses. The target fails with "unresolved variables" if it does.
+
+Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
+The legacy form `ENV NAME value` (without `=`) is ignored.
 
 ## How `make update-dockerfile-checksums` works
 
