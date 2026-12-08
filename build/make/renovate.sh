@@ -7,7 +7,7 @@ set -o pipefail
 # Variables are read from the NAME=value pairs of ENV/ARG instructions and expanded in file order, like Docker does.
 
 usage() {
-    echo "Usage: $0 update-checksums <file>..." >&2
+    echo "Usage: $0 update-dockerfile-checksums <file>..." >&2
     exit 2
 }
 
@@ -166,7 +166,7 @@ update_checksums() {
 }
 
 case "${1-}" in
-    update-checksums)
+    update-dockerfile-checksums)
         shift
         update_checksums "$@"
         ;;

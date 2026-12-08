@@ -63,7 +63,7 @@ EOF
   commit_all
   sed -i 's/5.35.0/5.36.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_equal "$(cat Dockerfile)" "FROM alpine AS downloader
@@ -82,7 +82,7 @@ ENV APP_CHECKSUM=unchanged
 EOF
   commit_all
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_file_not_exists "${CURL_CALLS}"
@@ -98,7 +98,7 @@ ENV APP_URL=https://example.com/app-${APP_VERSION}.tar.gz
 ENV APP_CHECKSUM=
 EOF
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_file_contains Dockerfile "^ENV APP_CHECKSUM=$(sha https://example.com/app-1.0.0.tar.gz)\$"
@@ -116,7 +116,7 @@ EOF
   commit_all
   sed -i 's/2.0.0/2.1.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_equal "$(cat "${CURL_CALLS}")" "https://example.com/two-2.1.0.zip"
@@ -134,7 +134,7 @@ EOF
   commit_all
   sed -i 's/1.0.0/1.1.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://mirror.example.com/app/1.1.0/app.zip)\$"
@@ -147,7 +147,7 @@ ENV APP_CHECKSUM=old
 EOF
   commit_all
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_failure
   assert_output --partial "APP_URL"
@@ -160,7 +160,7 @@ ENV APP_CHECKSUM=old
 EOF
   commit_all
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_failure
   assert_output --partial "UNKNOWN_VERSION"
@@ -180,7 +180,7 @@ EOF
   local before
   before="$(cat Dockerfile)"
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_failure
   assert_output --partial "404"
@@ -194,7 +194,7 @@ ENV APP_URL=https://example.com/app.zip
 ENV APP_CHECKSUM=old
 EOF
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_failure
   assert_output --partial "not inside a git repository"
@@ -214,7 +214,7 @@ EOF2
   commit_all
   sed -i -e 's/1.0.0/1.1.0/' -e 's/2.0.0/2.1.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_equal "$(cat Dockerfile)" "ENV ONE_VERSION=1.1.0 \\
@@ -235,7 +235,7 @@ EOF2
   commit_all
   sed -i 's/1.0.0/1.1.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_equal "$(sed -n 2p Dockerfile)" "ENV APP_URL=https://example.com/app-\${APP_VERSION}.zip APP_CHECKSUM='$(sha https://example.com/app-1.1.0.zip)' LABEL=\"a b\""
@@ -255,7 +255,7 @@ EOF2
   commit_all
   sed -i 's/1.0.0/1.1.0/' Dockerfile
 
-  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
 
   assert_success
   assert_file_contains Dockerfile "^ENV APP_CHECKSUM=$(sha https://example.com/app-1.1.0.zip)\$"
