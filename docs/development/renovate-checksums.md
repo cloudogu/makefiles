@@ -53,11 +53,6 @@ ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc92
 `${...}` only resolves variables from earlier instructions, never from the same one, because Docker does it that way
 ([ENV docs](https://docs.docker.com/reference/dockerfile/#environment-replacement)): in `ENV A=1 B=${A}`, `B` does not get `1`.
 So `<PREFIX>_URL` cannot sit in the same instruction as the variables it uses. The target fails with "unresolved variables" if it does.
-This does **not** work, Docker downloads `https://example.com/app-.zip`:
-
-```dockerfile
-ENV APP_VERSION=1.0.0 APP_URL="https://example.com/app-${APP_VERSION}.zip" APP_CHECKSUM="3d45..."
-```
 
 Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
 The legacy form `ENV NAME value` (without `=`) is ignored.
