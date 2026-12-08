@@ -199,3 +199,65 @@ EOF
   assert_failure
   assert_output --partial "not inside a git repository"
 }
+
+@test "reads and updates a multi-line ENV instruction with quoted values" {
+  cat > Dockerfile << 'EOF2'
+ENV ONE_VERSION=1.0.0 \
+    ONE_URL="https://example.com/one-${ONE_VERSION}.zip" \
+    # a comment inside the instruction
+    ONE_CHECKSUM="one" \
+    TWO_VERSION=2.0.0 \
+    TWO_URL=https://example.com/two-${TWO_VERSION}.zip \
+    TWO_CHECKSUM=two
+RUN true
+EOF2
+  commit_all
+  sed -i -e 's/1.0.0/1.1.0/' -e 's/2.0.0/2.1.0/' Dockerfile
+
+  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+
+  assert_success
+  assert_equal "$(cat Dockerfile)" "ENV ONE_VERSION=1.1.0 \\
+    ONE_URL=\"https://example.com/one-\${ONE_VERSION}.zip\" \\
+    # a comment inside the instruction
+    ONE_CHECKSUM=\"$(sha https://example.com/one-1.1.0.zip)\" \\
+    TWO_VERSION=2.1.0 \\
+    TWO_URL=https://example.com/two-\${TWO_VERSION}.zip \\
+    TWO_CHECKSUM=$(sha https://example.com/two-2.1.0.zip)
+RUN true"
+}
+
+@test "reads and updates several variables on one line" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0 OTHER=x
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM='old' LABEL="a b"
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+
+  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+
+  assert_success
+  assert_equal "$(sed -n 2p Dockerfile)" "ENV APP_URL=https://example.com/app-\${APP_VERSION}.zip APP_CHECKSUM='$(sha https://example.com/app-1.1.0.zip)' LABEL=\"a b\""
+}
+
+@test "does not touch variables outside of ENV and ARG instructions" {
+  cat > Dockerfile << 'EOF2'
+ENV APP_VERSION=1.0.0
+ENV APP_URL=https://example.com/app-${APP_VERSION}.zip
+ENV APP_CHECKSUM=old
+RUN echo \
+    env APP_CHECKSUM=keep \
+ && true
+# ENV APP_CHECKSUM=keep \
+LABEL APP_CHECKSUM=keep
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+
+  run "${MAKE_DIR}/renovate.sh" update-checksums Dockerfile
+
+  assert_success
+  assert_file_contains Dockerfile "^ENV APP_CHECKSUM=$(sha https://example.com/app-1.1.0.zip)\$"
+  assert_equal "$(grep -c 'APP_CHECKSUM=keep' Dockerfile)" "3"
+}

@@ -5,7 +5,7 @@ Renovate bumps `<PREFIX>_VERSION` in a Dockerfile but cannot update the checksum
 
 ## Dockerfile convention
 
-Every download gets three variables with the same prefix, one variable per `ENV` or `ARG` line:
+Every download gets three variables with the same prefix, defined in `ENV` or `ARG` instructions:
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
@@ -20,7 +20,14 @@ RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o
 - `<PREFIX>_VERSION` is maintained by Renovate.
 - `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the file. Renovate never touches it.
 - `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-checksums`.
-- `ENV A=1 \ B=2` on one line is not supported.
+- One instruction per variable, several `NAME=value` pairs per line and instructions continued with `\` all work, also mixed:
+  ```dockerfile
+  ENV APP_VERSION=1.0.0 \
+      APP_URL="https://example.com/app-${APP_VERSION}.zip" \
+      APP_CHECKSUM="3d45..."
+  ```
+  Quotes around a value are kept when the checksum is updated.
+- The legacy form `ENV NAME value` (without `=`) is ignored.
 - Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
 
 ## How `make update-checksums` works

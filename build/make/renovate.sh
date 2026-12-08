@@ -4,16 +4,68 @@ set -o nounset
 set -o pipefail
 
 # Updates <PREFIX>_CHECKSUM (sha256) in Dockerfiles for every <PREFIX>_URL whose resolved value changed compared to HEAD.
-# Variables are read from one-variable ENV/ARG lines (NAME=value) and expanded in file order, like Docker does.
+# Variables are read from the NAME=value pairs of ENV/ARG instructions and expanded in file order, like Docker does.
 
 usage() {
     echo "Usage: $0 update-checksums <file>..." >&2
     exit 2
 }
 
-# Prints "NAME=value" for every ENV/ARG line that defines exactly one variable.
+# Prints "NAME=value" for every NAME=value pair of the ENV/ARG instructions on stdin, with quotes removed.
+# Handles several pairs per line and instructions continued with a trailing backslash.
+# Skips ARG without a default and the legacy "ENV NAME value" form.
 read_vars() {
-    sed -n -E 's/^[[:space:]]*(ENV|ARG)[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\2=\3/p'
+    awk '
+        function emit(instruction,    i, c, quote, token, tokens, n) {
+            if (instruction !~ /^[ \t]*([Ee][Nn][Vv]|[Aa][Rr][Gg])[ \t]/) return
+            sub(/^[ \t]*[A-Za-z]+[ \t]+/, "", instruction)
+            n = 0; token = ""; quote = ""
+            for (i = 1; i <= length(instruction); i++) {
+                c = substr(instruction, i, 1)
+                if (quote == "" && c == "\\" && i < length(instruction)) { token = token substr(instruction, ++i, 1); continue }
+                if (quote == "\"" && c == "\\" && substr(instruction, i + 1, 1) ~ /["\\]/) { token = token substr(instruction, ++i, 1); continue }
+                if (quote != "" && c == quote) { quote = ""; continue }
+                if (quote == "" && (c == "\"" || c == "\047")) { quote = c; continue }
+                if (quote == "" && (c == " " || c == "\t")) { if (token != "") tokens[++n] = token; token = ""; continue }
+                token = token c
+            }
+            if (token != "") tokens[++n] = token
+            if (n > 0 && tokens[1] !~ /=/) return
+            for (i = 1; i <= n; i++)
+                if (tokens[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) print tokens[i]
+        }
+        # Comment and empty lines neither start nor end an instruction.
+        /^[ \t]*(#.*)?$/ { next }
+        {
+            line = $0
+            if (line ~ /\\[ \t]*$/) { sub(/\\[ \t]*$/, "", line); pending = pending line " "; next }
+            emit(pending line); pending = ""
+        }
+        END { if (pending != "") emit(pending) }
+    '
+}
+
+# Sets the value of variable $1 to $2 in the ENV/ARG instructions of file $3, keeping quotes around the old value.
+write_var() {
+    awk -v name="$1" -v value="$2" '
+        function replace(line,    start, rest, q, end) {
+            if (!match(line, "(^|[ \t])" name "=")) return line
+            start = RSTART + RLENGTH - 1
+            rest = substr(line, start + 1)
+            q = substr(rest, 1, 1)
+            if (q == "\"" || q == "\047") end = index(substr(rest, 2), q) + 1
+            else { match(rest, /^[^ \t\\]*/); end = RLENGTH; q = "" }
+            return substr(line, 1, start) q value q substr(rest, end + 1)
+        }
+        # Comment and empty lines neither start nor end an instruction.
+        /^[ \t]*(#.*)?$/ { print; next }
+        {
+            if (!continued) in_vars = /^[ \t]*([Ee][Nn][Vv]|[Aa][Rr][Gg])[ \t]/
+            if (in_vars) $0 = replace($0)
+            continued = /\\[ \t]*$/
+            print
+        }
+    ' "$3"
 }
 
 # Expands ${NAME} references in $2 with the values of the associative array named $1.
@@ -107,7 +159,8 @@ update_checksums() {
         file="${updates[i]}"
         name="${updates[i + 1]}"
         checksum="${updates[i + 2]}"
-        sed -i -E "s/^([[:space:]]*(ENV|ARG)[[:space:]]+${name}=).*/\1${checksum}/" "${file}"
+        write_var "${name}" "${checksum}" "${file}" > "${tmp_dir}/rewritten"
+        cat "${tmp_dir}/rewritten" > "${file}"
         echo "${file}: ${name} updated to ${checksum}" >&2
     done
 }
