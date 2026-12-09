@@ -9,7 +9,11 @@ endif
 K8S_MK_INCLUDE_MARKER="k8s.mk"
 
 BINARY_YQ = $(UTILITY_BIN_PATH)/yq
-BINARY_YQ_4_VERSION?=v4.40.3
+BINARY_YQ_4_VERSION?=v4.54.3
+BINARY_YQ_URL?=https://github.com/mikefarah/yq/releases/download/${BINARY_YQ_4_VERSION}/yq_linux_amd64.tar.gz
+BINARY_YQ_SUM?=09a25baa0e136b8633949e03117fc82cb9e50d10910f988ef17a1305539ebce4
+BINARY_YQ_ARCHIVE_PATH?=./yq_linux_amd64
+BINARY_YQ_ARCHIVE_STRIP?=0
 
 BINARY_HELM = $(UTILITY_BIN_PATH)/helm
 BINARY_HELM_VERSION?=v3.20.2
@@ -244,7 +248,7 @@ __check_defined = \
 install-yq: ${BINARY_YQ}
 
 ${BINARY_YQ}: $(UTILITY_BIN_PATH)
-	$(call go-get-tool,$(BINARY_YQ),github.com/mikefarah/yq/v4@${BINARY_YQ_4_VERSION})
+	$(call curl-get-tool-from-tar,$(BINARY_YQ),$(BINARY_YQ_URL),$(BINARY_YQ_SUM),$(BINARY_YQ_ARCHIVE_PATH),$(BINARY_YQ_ARCHIVE_STRIP))
 
 ##@ K8s - Download Kubernetes Utilities
 
