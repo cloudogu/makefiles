@@ -109,6 +109,7 @@ define curl-get-tool-from-tar
 		echo "Extracting $(4) to $$(dirname $(1))" ;\
 		tar -xf $$TMP_FILE_PATH -C $$(dirname $(1)) --strip-components=$(5) $(4) ;\
 		[ "$(notdir $(4))" = "$(notdir $(1))" ] || mv "$(dir $(1))$(notdir $(4))" $(1) ;\
+		rm -f "$$TMP_FILE_PATH" ;\
 	}
 endef
 
