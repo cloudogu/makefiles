@@ -67,7 +67,7 @@ An installed `.bin/cldk` with a different version is removed and downloaded agai
 
 `make dogu-release` (from `release.mk`) starts the release of v3 dogus as well.
 If the project contains a `cldk.yaml`, the dogu is released as v2 and v3 dogu at once (Doppel-Release).
-This needs [yq v4](https://github.com/mikefarah/yq): `.bin/yq` (via `make install-yq`, needs Go) or yq in the `PATH`.
+This needs [yq v4](https://github.com/mikefarah/yq): `.bin/yq` (via `make install-yq`) or yq in the `PATH`.
 
 1. After the question "Release the v2 dogu as well?" (`y`) and the new v2 dogu version (e.g. `3.96.4-4`), the release asks for the new chart version.
    It must have the form `MAJOR.MINOR.PATCH` (no pre-release) and be greater than the current `version` in the

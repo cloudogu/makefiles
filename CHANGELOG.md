@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `install-jq` downloads a pinned jq 1.8.2 (linux-amd64) to `.bin`; `prerelease_namespace`, `trivyscan` and the release targets run their scripts with it
+- `curl-get-tool` to download a single pinned binary with a sha256 check
+
+### Changed
+- `install-yq` downloads the pinned yq release (linux-amd64) instead of building it with Go, so it no longer needs Go
+- Update yq from v4.40.3 to v4.54.3
+- `curl-get-tool-from-tar` renames the extracted file to the target name if it differs
 
 ## [v11.3.0] - 2026-11-30
 ### Added

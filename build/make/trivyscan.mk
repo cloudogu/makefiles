@@ -5,5 +5,5 @@
 # usage:   make trivysan                               - will scan with severity CRITICAL
 #          make SEVERITY="HIGH, CRITICAL" trivysacn    - will scan with different severity options (e.g. HIGH and CRITICAL)
 .PHONY: trivyscan
-trivyscan:
-	build/make/trivyscan.sh scan $(SEVERITY)
+trivyscan: $(BINARY_JQ)
+	PATH="$(UTILITY_BIN_PATH):$$PATH" build/make/trivyscan.sh scan $(SEVERITY)

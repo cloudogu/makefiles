@@ -96,6 +96,7 @@ define go-get-tool
 endef
 
 # curl-get-tool-from-tar 'curl get' any source tar $2, sha256 checks with $3 and installs the file path $4 to $1. The intermediate folders from the archive can be stripped with $5 (Use 0 if the binary is in root).
+# The file is renamed to $1 if its name in the archive differs.
 define curl-get-tool-from-tar
 	@[ -f $(1) ] || { \
 		set -e ;\
@@ -107,5 +108,33 @@ define curl-get-tool-from-tar
 		echo "$(3) $$TMP_FILE_PATH" | sha256sum -c ;\
 		echo "Extracting $(4) to $$(dirname $(1))" ;\
 		tar -xf $$TMP_FILE_PATH -C $$(dirname $(1)) --strip-components=$(5) $(4) ;\
+		[ "$(notdir $(4))" = "$(notdir $(1))" ] || mv "$(dir $(1))$(notdir $(4))" $(1) ;\
+		rm -f "$$TMP_FILE_PATH" ;\
 	}
 endef
+
+# curl-get-tool 'curl get' the single binary $2, sha256 checks with $3 and installs it to $1.
+define curl-get-tool
+	@[ -f $(1) ] || { \
+		set -e ;\
+		echo "Downloading $(2) to $(1)" ;\
+		TMP_FILE_PATH="$(TMP_DIR)/$$(basename "$(1)")" ;\
+		mkdir -p "$(TMP_DIR)" ;\
+		curl -L -s -o "$$TMP_FILE_PATH" "$(2)" ;\
+		echo "Checking with sum: $3" ;\
+		echo "$(3) $$TMP_FILE_PATH" | sha256sum -c ;\
+		chmod +x "$$TMP_FILE_PATH" ;\
+		mv "$$TMP_FILE_PATH" $(1) ;\
+	}
+endef
+
+BINARY_JQ = $(UTILITY_BIN_PATH)/jq
+BINARY_JQ_VERSION?=1.8.2
+BINARY_JQ_URL?=https://github.com/jqlang/jq/releases/download/jq-${BINARY_JQ_VERSION}/jq-linux-amd64
+BINARY_JQ_SUM?=b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f
+
+.PHONY: install-jq ## Download jq locally if necessary.
+install-jq: ${BINARY_JQ}
+
+${BINARY_JQ}: $(UTILITY_BIN_PATH)
+	$(call curl-get-tool,$(BINARY_JQ),$(BINARY_JQ_URL),$(BINARY_JQ_SUM))
