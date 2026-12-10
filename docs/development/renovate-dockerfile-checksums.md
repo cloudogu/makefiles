@@ -1,4 +1,4 @@
-# Updating download checksums with Renovate
+# Updating Dockerfile download checksums with Renovate
 
 Renovate bumps `<PREFIX>_VERSION` in a Dockerfile but cannot update the checksum of the file that version points to.
 `make update-dockerfile-checksums` (from `build/make/renovate.mk`) does that. Renovate runs it as a `postUpgradeTask`, so the new checksum lands in the same commit as the version bump and the PR stays auto-mergeable.
@@ -22,11 +22,12 @@ RUN curl --fail --silent --show-error --location --retry 3 "${NODE_URL}" -o /tmp
  && echo "${NODE_CHECKSUM}  /tmp/node.tar.xz" | sha256sum -c -
 ```
 
-- `<PREFIX>_VERSION` is maintained by Renovate.
-- `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the file. Renovate never touches it.
+- `<PREFIX>_VERSION` is maintained by Renovate. The `# renovate:` comment has to sit directly above it, without an empty line in between,
+  or Renovate does not find the version.
+- `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the download stage. Renovate never touches it.
 - `<PREFIX>_CHECKSUM_URL` is optional, see [Upstream checksum file](#upstream-checksum-file).
 - `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
-- Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
+- The download stage keeps curl and the downloaded files out of the final image. `COPY --from=` only the result into the stage that needs it.
 
 ### Other supported forms
 
@@ -97,6 +98,9 @@ Adding `<PREFIX>_CHECKSUM_URL` to an existing download counts as a change, so th
 
 Comparing against `HEAD` works on every branch (`develop`, `11.2/develop`, feature branches) and needs no Renovate templating.
 Locally: bump the version, run `make update-dockerfile-checksums`, commit.
+
+To add a new download, write all its lines with an empty checksum (`ARG <PREFIX>_CHECKSUM=`),
+run `make update-dockerfile-checksums` and commit.
 
 If a version bump is committed without running the target, `HEAD` already has the new URL and the stale checksum stays.
 The Docker build then fails at `sha256sum -c`. Fix the checksum by hand.
