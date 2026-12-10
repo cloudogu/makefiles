@@ -13,8 +13,11 @@ setup() {
   export MAKE_DIR="${WORKDIR}"/build/make
   export CURL_CALLS="${BATS_TEST_TMPDIR}/curl_calls"
 
+  export SERVED="${BATS_TEST_TMPDIR}/served"
+  mkdir "${SERVED}"
+
   # The curl stub writes the URL as file content, so the expected checksum is sha256(url).
-  # URLs containing "broken" fail like curl --fail does on HTTP 404.
+  # serve() sets other content for a URL. URLs containing "broken" fail like curl --fail does on HTTP 404.
   mkdir "${BATS_TEST_TMPDIR}/bin"
   cat > "${BATS_TEST_TMPDIR}/bin/curl" << 'EOF'
 #!/usr/bin/env bash
@@ -31,7 +34,12 @@ echo "${url}" >> "${CURL_CALLS}"
 case "${url}" in
   *broken*) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
 esac
-printf '%s' "${url}" > "${output}"
+served="${SERVED}/$(printf '%s' "${url}" | sha256sum | cut -d' ' -f1)"
+if test -f "${served}"; then
+  cp "${served}" "${output}"
+else
+  printf '%s' "${url}" > "${output}"
+fi
 EOF
   chmod +x "${BATS_TEST_TMPDIR}/bin/curl"
   export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
@@ -49,6 +57,11 @@ commit_all() {
 
 sha() {
   printf '%s' "$1" | sha256sum | cut -d' ' -f1
+}
+
+# serve <url> <content>: the curl stub returns <content> for <url>.
+serve() {
+  printf '%s' "$2" > "${SERVED}/$(sha "$1")"
 }
 
 @test "recomputes the checksum when the version changed and leaves other lines untouched" {
@@ -290,4 +303,154 @@ EOF2
 
   assert_failure
   assert_output --partial "OTHER_URL has unresolved variables"
+}
+
+@test "takes the checksum from a checksum URL with a bare hash after verifying the download" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM_URL=https://example.com/app-${APP_VERSION}.zip.sha256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/app-1.1.0.zip.sha256 "$(sha https://example.com/app-1.1.0.zip)
+"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_equal "$(cat "${CURL_CALLS}")" "https://example.com/app-1.1.0.zip
+https://example.com/app-1.1.0.zip.sha256"
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/app-1.1.0.zip)\$"
+}
+
+@test "picks the entry of the downloaded file from a sha256sum list" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/download/${APP_VERSION}/app-linux.zip
+ARG APP_CHECKSUM_URL=https://example.com/download/${APP_VERSION}/SHA256SUMS
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  local upper
+  upper="$(sha https://example.com/download/1.1.0/app-linux.zip | tr 'a-f' 'A-F')"
+  serve https://example.com/download/1.1.0/SHA256SUMS "$(sha other)  app-darwin.zip
+${upper} *app-linux.zip
+$(sha another)  app-windows.zip
+"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_file_contains "${CURL_CALLS}" '^https://example.com/download/1.1.0/SHA256SUMS$'
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/download/1.1.0/app-linux.zip)\$"
+}
+
+@test "fails when the checksum list has no entry for the downloaded file" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/download/${APP_VERSION}/app-linux.zip
+ARG APP_CHECKSUM_URL=https://example.com/download/${APP_VERSION}/SHA256SUMS
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/download/1.1.0/SHA256SUMS "$(sha other)  app-darwin.zip
+$(sha another)  app-windows.zip
+"
+  local before
+  before="$(cat Dockerfile)"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "app-linux.zip"
+  assert_equal "$(cat Dockerfile)" "${before}"
+}
+
+@test "fails and leaves the file unchanged when the upstream checksum does not match the download" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM_URL=https://example.com/app-${APP_VERSION}.zip.sha256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/app-1.1.0.zip.sha256 "$(sha tampered)  app-1.1.0.zip"
+  local before
+  before="$(cat Dockerfile)"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "$(sha tampered)"
+  assert_output --partial "$(sha https://example.com/app-1.1.0.zip)"
+  assert_equal "$(cat Dockerfile)" "${before}"
+}
+
+@test "fails and leaves the file unchanged when the checksum URL cannot be downloaded" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM_URL=https://example.com/broken/app-${APP_VERSION}.zip.sha256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  local before
+  before="$(cat Dockerfile)"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "404"
+  assert_equal "$(cat Dockerfile)" "${before}"
+}
+
+@test "fails when a variable in the checksum URL cannot be resolved" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_URL=https://example.com/app.zip
+ARG APP_CHECKSUM_URL=https://example.com/app-${UNKNOWN_VERSION}.zip.sha256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "APP_CHECKSUM_URL has unresolved variables"
+}
+
+@test "recomputes the checksum when only the checksum URL changed" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_URL=https://example.com/app.zip
+ARG APP_CHECKSUM_URL=https://example.com/app.zip.sha256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/app.zip.sha256/SHA256SUMS/' Dockerfile
+  serve https://example.com/SHA256SUMS "$(sha https://example.com/app.zip)  app.zip"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/app.zip)\$"
+}
+
+@test "verifies the pinned checksum when a checksum URL is added" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_URL=https://example.com/app.zip
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's#^ARG APP_CHECKSUM=old$#ARG APP_CHECKSUM_URL=https://example.com/app.zip.sha256\n&#' Dockerfile
+  serve https://example.com/app.zip.sha256 "$(sha https://example.com/app.zip)"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/app.zip)\$"
 }

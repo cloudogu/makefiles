@@ -4,6 +4,7 @@ set -o nounset
 set -o pipefail
 
 # Updates <PREFIX>_CHECKSUM (sha256) in Dockerfiles for every <PREFIX>_URL whose resolved value changed compared to HEAD.
+# An optional <PREFIX>_CHECKSUM_URL points to an upstream checksum file that the download has to match.
 # Variables are read from the NAME=value pairs of ENV/ARG instructions and expanded in file order, like Docker does.
 
 usage() {
@@ -125,6 +126,45 @@ load_vars() {
     done < <(read_vars)
 }
 
+# Fails if value $3 of variable $2 in file $1 still contains a $ after expansion.
+fail_if_unresolved() {
+    case "$3" in
+        *'$'*)
+            echo "Error: $1: $2 has unresolved variables: $3" >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Downloads URL $2 (referenced in file $1) to $3. HTTP errors and non-HTTPS URLs or redirects fail.
+download() {
+    echo "$1: downloading $2" >&2
+    curl --fail --silent --show-error --location --retry 3 \
+        --proto '=https' --proto-redir '=https' \
+        --output "$3" "$2"
+}
+
+# Prints the lowercase sha256 for file name $2 from checksum file $1, in bare-hash or sha256sum format.
+# A file with exactly one hash also matches another file name: the caller compares it with the download anyway.
+# Prints nothing if no hash fits.
+upstream_checksum() {
+    awk -v name="$2" '
+        { sub(/\r$/, "") }
+        length($1) != 64 || $1 !~ /^[0-9A-Fa-f]+$/ { next }
+        {
+            hashes++
+            hash = tolower($1)
+            entry = $0
+            sub(/^[ \t]*[^ \t]+[ \t]*/, "", entry)
+            sub(/^\*/, "", entry)
+            sub(/.*\//, "", entry)
+            if (entry == name) { print hash; found = 1; exit }
+            only = hash
+        }
+        END { if (!found && hashes == 1) print only }
+    ' "$1"
+}
+
 update_checksums() {
     test "$#" -gt 0 || usage
     git rev-parse --verify --quiet HEAD > /dev/null || {
@@ -139,7 +179,7 @@ update_checksums() {
 
     # Compute every checksum before touching any file, so a failed download leaves all files unchanged.
     local updates=()
-    local file name prefix url old_url checksum
+    local file name prefix url checksum_url checksum download_name upstream
     for file in "$@"; do
         local -A current=() previous=()
         load_vars current < "${file}"
@@ -152,24 +192,35 @@ update_checksums() {
                 exit 1
             }
             url="${current[${prefix}_URL]}"
-            case "${url}" in
-                *'$'*)
-                    echo "Error: ${file}: ${prefix}_URL has unresolved variables: ${url}" >&2
-                    exit 1
-                    ;;
-            esac
+            checksum_url="${current[${prefix}_CHECKSUM_URL]-}"
+            fail_if_unresolved "${file}" "${prefix}_URL" "${url}"
+            fail_if_unresolved "${file}" "${prefix}_CHECKSUM_URL" "${checksum_url}"
 
-            old_url="${previous[${prefix}_URL]-}"
-            if test "${url}" = "${old_url}" && test -n "${previous[${name}]+set}"; then
+            if test "${url}" = "${previous[${prefix}_URL]-}" \
+                && test "${checksum_url}" = "${previous[${prefix}_CHECKSUM_URL]-}" \
+                && test -n "${previous[${name}]+set}"; then
                 echo "${file}: ${name} unchanged" >&2
                 continue
             fi
 
-            echo "${file}: downloading ${url}" >&2
-            curl --fail --silent --show-error --location --retry 3 \
-                --proto '=https' --proto-redir '=https' \
-                --output "${tmp_dir}/download" "${url}"
+            download "${file}" "${url}" "${tmp_dir}/download"
             checksum="$(sha256sum < "${tmp_dir}/download" | cut -d' ' -f1)"
+
+            if test -n "${checksum_url}"; then
+                download "${file}" "${checksum_url}" "${tmp_dir}/checksums"
+                download_name="${url##*/}"
+                download_name="${download_name%%[?#]*}"
+                upstream="$(upstream_checksum "${tmp_dir}/checksums" "${download_name}")"
+                test -n "${upstream}" || {
+                    echo "Error: ${file}: ${checksum_url} has no sha256 for ${download_name}" >&2
+                    exit 1
+                }
+                test "${upstream}" = "${checksum}" || {
+                    echo "Error: ${file}: ${url} has sha256 ${checksum}, but ${checksum_url} says ${upstream}" >&2
+                    exit 1
+                }
+            fi
+
             updates+=("${file}" "${name}" "${checksum}")
         done < <(read_vars < "${file}" | grep -E '^[A-Za-z0-9_]+_CHECKSUM=' || true)
         unset current previous

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `renovate.mk` with the target `update-dockerfile-checksums`: updates `<PREFIX>_CHECKSUM` in Dockerfiles for every `<PREFIX>_URL`
   whose resolved value (after expanding `${...}`, e.g. a new `<PREFIX>_VERSION`) changed since the last commit,
   so Renovate PRs contain the matching checksum (see [docs](docs/development/renovate-checksums.md))
+  - an optional `<PREFIX>_CHECKSUM_URL` points to an upstream sha256 file; the target fails if the download does not match it
 
 ## [v11.3.0] - 2026-11-30
 ### Added

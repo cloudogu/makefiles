@@ -20,6 +20,7 @@ RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o
 - `<PREFIX>_VERSION` is maintained by Renovate.
 - `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the file. Renovate never touches it.
 - `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
+- `<PREFIX>_CHECKSUM_URL` is optional, see [Upstream checksum file](#upstream-checksum-file).
 - Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
 
 ### Supported forms
@@ -60,15 +61,45 @@ Unlike Docker, the target does not inherit variables for `FROM <stage>` or from 
 Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
 The legacy form `ENV NAME value` (without `=`) is ignored.
 
+### Upstream checksum file
+
+If upstream publishes a sha256 file for the download, add its URL as `<PREFIX>_CHECKSUM_URL`:
+
+```dockerfile
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM_URL=https://example.com/app-${APP_VERSION}.zip.sha256
+ARG APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+```
+
+The target then downloads both files and compares the sha256 of the download with upstream's value.
+If they differ, the target fails and leaves the Dockerfile unchanged.
+This catches broken downloads and mirrors that serve a different file.
+It does not catch a compromised release when the checksum file lives next to the artifact, because an attacker can replace both.
+
+The Docker build only uses the pinned `<PREFIX>_CHECKSUM`. `<PREFIX>_CHECKSUM_URL` is only read by the target, so the build never trusts a remote checksum file.
+
+Supported formats:
+
+- a bare hash: `3d45...`
+- `sha256sum` output with one or more entries: `3d45...  app-1.0.0.zip` or `3d45... *app-1.0.0.zip`
+
+The target takes the entry whose file name equals the last path segment of `<PREFIX>_URL`.
+If no entry matches and the file has exactly one hash, it takes that hash. Otherwise the target fails.
+Other formats (BSD `SHA256 (file) = ...`, sha512, JSON, signatures) are not supported.
+
 ## How `make update-dockerfile-checksums` works
 
 For each file in `CHECKSUM_FILES` (default: `Dockerfile`):
 
 1. Read all `ENV`/`ARG` variables from the working copy and from `HEAD` and expand `${...}` references in file order.
-2. For every `<PREFIX>_CHECKSUM`, resolve `<PREFIX>_URL`. A missing URL or an unresolved variable is an error.
-3. Skip the pair if the resolved URL is the same as in `HEAD`.
+2. For every `<PREFIX>_CHECKSUM`, resolve `<PREFIX>_URL` and, if set, `<PREFIX>_CHECKSUM_URL`. A missing `<PREFIX>_URL` or an unresolved variable is an error.
+3. Skip the download if both resolved URLs are the same as in `HEAD`.
 4. Otherwise download the URL over HTTPS (`curl --fail`, so HTTP errors fail the target) and compute the sha256.
+   With `<PREFIX>_CHECKSUM_URL`, also download the checksum file and fail if its hash differs.
 5. Write the checksums only after all downloads succeeded. On any error, no file is changed.
+
+Adding `<PREFIX>_CHECKSUM_URL` to an existing download counts as a change, so the next run checks the pinned checksum against upstream.
 
 Comparing against `HEAD` works on every branch (`develop`, `11.2/develop`, feature branches) and needs no Renovate templating.
 Locally: bump the version, run `make update-dockerfile-checksums`, commit.
