@@ -1,6 +1,6 @@
 ##@ Renovate
 
-# Files that contain <PREFIX>_URL/<PREFIX>_CHECKSUM pairs, see docs/development/renovate-checksums.md
+# Files that contain <PREFIX>_URL/<PREFIX>_CHECKSUM pairs, see docs/development/renovate-dockerfile-checksums.md
 CHECKSUM_FILES?=Dockerfile
 
 .PHONY: update-dockerfile-checksums
