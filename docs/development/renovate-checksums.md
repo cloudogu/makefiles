@@ -26,7 +26,7 @@ RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o
 
 ### Supported forms
 
-`ENV` and `ARG` work the same way. The forms can be mixed in one file.
+`ARG` and `ENV` work the same way. The forms can be mixed in one file.
 
 One instruction per variable:
 
@@ -52,12 +52,12 @@ ARG APP_VERSION=1.0.0 OTHER_VERSION=2.0.0
 ARG APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 ```
 
-`${...}` only resolves variables from earlier instructions, never from the same one, because Docker does it that way
-([ENV docs](https://docs.docker.com/reference/dockerfile/#environment-replacement)): in `ENV A=1 B=${A}`, `B` does not get `1`.
-So `<PREFIX>_URL` and `<PREFIX>_CHECKSUM_URL` cannot sit in the same instruction as the variables they use. The target fails with "unresolved variables" if they do.
+Two rules for the variables a URL uses:
 
-Each `FROM` starts a stage without variables, so keep all `<PREFIX>_*` variables of a download in one stage.
-Unlike Docker, the target does not inherit variables for `FROM <stage>` or from `ARG`s before the first `FROM`.
+- Define them in an earlier instruction. In `ARG APP_VERSION=1.0.0 APP_URL=https://example.com/app-${APP_VERSION}.zip`
+  the target cannot resolve `${APP_VERSION}` and fails with "unresolved variables".
+- Define them in the same build stage, after its `FROM`. The target ignores variables from other stages
+  and `ARG`s before the first `FROM`.
 
 Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
 The legacy form `ENV NAME value` (without `=`) is ignored.
@@ -84,8 +84,7 @@ Supported formats:
 
 - a bare hash: `3d45...`
 - `sha256sum` output with one or more entries (e.g. `checksums.txt`): `3d45...  app-1.0.0.zip` or `3d45... *app-1.0.0.zip`
-- BSD format (`sha256sum --tag`, `shasum -a 256 --tag`) with one or more entries: `SHA256 (app-1.0.0.zip) = 3d45...`.
-  Lines of other algorithms (`SHA512 (...) = ...`) are skipped.
+- BSD format (`sha256sum --tag`, `shasum -a 256 --tag`) with one or more entries: `SHA256 (app-1.0.0.zip) = 3d45...`
 
 The target takes the entry whose file name equals the last path segment of `<PREFIX>_URL`, without query string or fragment
 (`.../app.zip?raw=1` matches `app.zip`). Paths in entries are reduced to the file name (`./dist/app.zip` matches `app.zip`).
@@ -96,7 +95,7 @@ Other formats (`openssl dgst` output, sha512 only, JSON, signatures) are not sup
 
 For each file in `CHECKSUM_FILES` (default: `Dockerfile`):
 
-1. Read all `ENV`/`ARG` variables from the working copy and from `HEAD` and expand `${...}` references in file order.
+1. Read all `ARG`/`ENV` variables from the working copy and from `HEAD` and expand `${...}` references in file order.
 2. For every `<PREFIX>_CHECKSUM`, resolve `<PREFIX>_URL` and, if set, `<PREFIX>_CHECKSUM_URL`. A missing `<PREFIX>_URL` or an unresolved variable is an error.
 3. Skip the download if both resolved URLs are the same as in `HEAD` and `<PREFIX>_CHECKSUM` already exists in `HEAD`.
 4. Otherwise download the URL and compute the sha256.
