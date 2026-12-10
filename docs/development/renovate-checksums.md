@@ -10,18 +10,19 @@ Every download gets three variables with the same prefix, defined in `ARG` or `E
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
-# renovate: datasource=github-tags depName=swagger-api/swagger-ui extractVersion=^v(?<version>.*)$
-ARG SWAGGERUI_VERSION=5.35.0
-ARG SWAGGERUI_URL=https://github.com/swagger-api/swagger-ui/archive/refs/tags/v${SWAGGERUI_VERSION}.zip
-ARG SWAGGERUI_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
-RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o /tmp/swagger-ui.zip \
- && echo "${SWAGGERUI_CHECKSUM}  /tmp/swagger-ui.zip" | sha256sum -c -
+# renovate: datasource=github-releases depName=cli/cli extractVersion=^v(?<version>.*)$
+ARG GH_VERSION=2.63.0
+ARG GH_URL=https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz
+ARG GH_CHECKSUM_URL=https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt
+ARG GH_CHECKSUM=a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb
+RUN curl --fail --silent --show-error --location --retry 3 "${GH_URL}" -o /tmp/gh.tar.gz \
+ && echo "${GH_CHECKSUM}  /tmp/gh.tar.gz" | sha256sum -c -
 ```
 
 - `<PREFIX>_VERSION` is maintained by Renovate.
 - `<PREFIX>_URL` builds the download URL from `${...}` references to variables defined earlier in the file. Renovate never touches it.
-- `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
 - `<PREFIX>_CHECKSUM_URL` is optional, see [Upstream checksum file](#upstream-checksum-file).
+- `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
 - Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
 
 ### Supported forms
