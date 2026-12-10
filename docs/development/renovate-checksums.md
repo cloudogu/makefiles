@@ -10,13 +10,13 @@ Every download gets three variables with the same prefix, defined in `ARG` or `E
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
-# renovate: datasource=github-releases depName=cli/cli extractVersion=^v(?<version>.*)$
-ARG GH_VERSION=2.63.0
-ARG GH_URL=https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz
-ARG GH_CHECKSUM_URL=https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt
-ARG GH_CHECKSUM=a3a8df5164693e81acf9000b63a2da1a8aca25e4d2c640c466bcedf22c83d5fb
-RUN curl --fail --silent --show-error --location --retry 3 "${GH_URL}" -o /tmp/gh.tar.gz \
- && echo "${GH_CHECKSUM}  /tmp/gh.tar.gz" | sha256sum -c -
+# renovate: datasource=github-releases depName=nodejs/node extractVersion=^v(?<version>.*)$
+ARG NODE_VERSION=22.11.0
+ARG NODE_URL=https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz
+ARG NODE_CHECKSUM_URL=https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt
+ARG NODE_CHECKSUM=83bf07dd343002a26211cf1fcd46a9d9534219aad42ee02847816940bf610a72
+RUN curl --fail --silent --show-error --location --retry 3 "${NODE_URL}" -o /tmp/node.tar.xz \
+ && echo "${NODE_CHECKSUM}  /tmp/node.tar.xz" | sha256sum -c -
 ```
 
 - `<PREFIX>_VERSION` is maintained by Renovate.
@@ -68,10 +68,10 @@ The legacy form `ENV NAME value` (without `=`) is ignored.
 If upstream publishes a sha256 file for the download, add its URL as `<PREFIX>_CHECKSUM_URL`:
 
 ```dockerfile
-ARG APP_VERSION=1.0.0
-ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
-ARG APP_CHECKSUM_URL=https://example.com/app-${APP_VERSION}.zip.sha256
-ARG APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+ARG TINI_VERSION=0.19.0
+ARG TINI_URL=https://github.com/krallin/tini/releases/download/v${TINI_VERSION}/tini-static-amd64
+ARG TINI_CHECKSUM_URL=https://github.com/krallin/tini/releases/download/v${TINI_VERSION}/tini-static-amd64.sha256sum
+ARG TINI_CHECKSUM=c5b0666b4cb676901f90dfcb37106783c5fe2077b04590973b885950611b30ee
 ```
 
 The target then downloads both files and compares the sha256 of the download with upstream's value.
