@@ -144,19 +144,29 @@ download() {
         --output "$3" "$2"
 }
 
-# Prints the lowercase sha256 for file name $2 from checksum file $1, in bare-hash or sha256sum format.
+# Prints the lowercase sha256 for file name $2 from checksum file $1, in bare-hash, sha256sum ("hash  name")
+# or BSD ("SHA256 (name) = hash") format. Lines of other algorithms are skipped.
 # A file with exactly one hash also matches another file name: the caller compares it with the download anyway.
 # Prints nothing if no hash fits.
 upstream_checksum() {
     awk -v name="$2" '
-        { sub(/\r$/, "") }
-        length($1) != 64 || $1 !~ /^[0-9A-Fa-f]+$/ { next }
+        {
+            sub(/\r$/, "")
+            entry = $0
+            if ($0 ~ /^SHA256 \(.*\) = /) {
+                hash = $NF
+                sub(/^SHA256 \(/, "", entry)
+                sub(/\) = [^ ]*$/, "", entry)
+            } else {
+                hash = $1
+                sub(/^[ \t]*[^ \t]+[ \t]*/, "", entry)
+                sub(/^\*/, "", entry)
+            }
+        }
+        length(hash) != 64 || hash !~ /^[0-9A-Fa-f]+$/ { next }
         {
             hashes++
-            hash = tolower($1)
-            entry = $0
-            sub(/^[ \t]*[^ \t]+[ \t]*/, "", entry)
-            sub(/^\*/, "", entry)
+            hash = tolower(hash)
             sub(/.*\//, "", entry)
             if (entry == name) { print hash; found = 1; exit }
             only = hash

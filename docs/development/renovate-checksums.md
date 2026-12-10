@@ -5,7 +5,8 @@ Renovate bumps `<PREFIX>_VERSION` in a Dockerfile but cannot update the checksum
 
 ## Dockerfile convention
 
-Every download gets three variables with the same prefix, defined in `ENV` or `ARG` instructions:
+Every download gets three variables with the same prefix, defined in `ENV` or `ARG` instructions
+(four with the optional `<PREFIX>_CHECKSUM_URL`):
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
@@ -53,7 +54,7 @@ ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc92
 
 `${...}` only resolves variables from earlier instructions, never from the same one, because Docker does it that way
 ([ENV docs](https://docs.docker.com/reference/dockerfile/#environment-replacement)): in `ENV A=1 B=${A}`, `B` does not get `1`.
-So `<PREFIX>_URL` cannot sit in the same instruction as the variables it uses. The target fails with "unresolved variables" if it does.
+So `<PREFIX>_URL` and `<PREFIX>_CHECKSUM_URL` cannot sit in the same instruction as the variables they use. The target fails with "unresolved variables" if they do.
 
 Each `FROM` starts a stage without variables, so keep all `<PREFIX>_*` variables of a download in one stage.
 Unlike Docker, the target does not inherit variables for `FROM <stage>` or from `ARG`s before the first `FROM`.
@@ -82,11 +83,14 @@ The Docker build only uses the pinned `<PREFIX>_CHECKSUM`. `<PREFIX>_CHECKSUM_UR
 Supported formats:
 
 - a bare hash: `3d45...`
-- `sha256sum` output with one or more entries: `3d45...  app-1.0.0.zip` or `3d45... *app-1.0.0.zip`
+- `sha256sum` output with one or more entries (e.g. `checksums.txt`): `3d45...  app-1.0.0.zip` or `3d45... *app-1.0.0.zip`
+- BSD format (`sha256sum --tag`, `shasum -a 256 --tag`) with one or more entries: `SHA256 (app-1.0.0.zip) = 3d45...`.
+  Lines of other algorithms (`SHA512 (...) = ...`) are skipped.
 
-The target takes the entry whose file name equals the last path segment of `<PREFIX>_URL`.
-If no entry matches and the file has exactly one hash, it takes that hash. Otherwise the target fails.
-Other formats (BSD `SHA256 (file) = ...`, sha512, JSON, signatures) are not supported.
+The target takes the entry whose file name equals the last path segment of `<PREFIX>_URL`, without query string or fragment
+(`.../app.zip?raw=1` matches `app.zip`). Paths in entries are reduced to the file name (`./dist/app.zip` matches `app.zip`).
+If no entry matches and the file has exactly one sha256, it takes that hash. Otherwise the target fails.
+Other formats (`openssl dgst` output, sha512 only, JSON, signatures) are not supported.
 
 ## How `make update-dockerfile-checksums` works
 
@@ -94,9 +98,10 @@ For each file in `CHECKSUM_FILES` (default: `Dockerfile`):
 
 1. Read all `ENV`/`ARG` variables from the working copy and from `HEAD` and expand `${...}` references in file order.
 2. For every `<PREFIX>_CHECKSUM`, resolve `<PREFIX>_URL` and, if set, `<PREFIX>_CHECKSUM_URL`. A missing `<PREFIX>_URL` or an unresolved variable is an error.
-3. Skip the download if both resolved URLs are the same as in `HEAD`.
-4. Otherwise download the URL over HTTPS (`curl --fail`, so HTTP errors fail the target) and compute the sha256.
+3. Skip the download if both resolved URLs are the same as in `HEAD` and `<PREFIX>_CHECKSUM` already exists in `HEAD`.
+4. Otherwise download the URL and compute the sha256.
    With `<PREFIX>_CHECKSUM_URL`, also download the checksum file and fail if its hash differs.
+   Both downloads only work over HTTPS, redirects included, and use `curl --fail`, so HTTP errors fail the target.
 5. Write the checksums only after all downloads succeeded. On any error, no file is changed.
 
 Adding `<PREFIX>_CHECKSUM_URL` to an existing download counts as a change, so the next run checks the pinned checksum against upstream.

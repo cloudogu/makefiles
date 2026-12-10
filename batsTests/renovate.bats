@@ -454,3 +454,65 @@ EOF2
   assert_success
   assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/app.zip)\$"
 }
+
+@test "picks the entry of the downloaded file from a BSD-style checksum list" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/download/${APP_VERSION}/app-linux.zip
+ARG APP_CHECKSUM_URL=https://example.com/download/${APP_VERSION}/CHECKSUM.SHA256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/download/1.1.0/CHECKSUM.SHA256 "SHA256 (app-darwin.zip) = $(sha other)
+SHA256 (app-linux.zip) = $(sha https://example.com/download/1.1.0/app-linux.zip)
+SHA256 (app-windows.zip) = $(sha another)
+"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_file_contains "${CURL_CALLS}" '^https://example.com/download/1.1.0/CHECKSUM.SHA256$'
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/download/1.1.0/app-linux.zip)\$"
+}
+
+@test "takes the SHA256 line from a BSD-style file with several algorithms" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM_URL=https://example.com/app-${APP_VERSION}.zip.CHECKSUM
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/app-1.1.0.zip.CHECKSUM "SHA512 (app-1.1.0.zip) = $(sha a)$(sha b)
+SHA256 (app-1.1.0.zip) = $(sha https://example.com/app-1.1.0.zip)
+"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_success
+  assert_file_contains Dockerfile "^ARG APP_CHECKSUM=$(sha https://example.com/app-1.1.0.zip)\$"
+}
+
+@test "fails when the BSD-style checksum list has no entry for the downloaded file" {
+  cat > Dockerfile << 'EOF2'
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/download/${APP_VERSION}/app-linux.zip
+ARG APP_CHECKSUM_URL=https://example.com/download/${APP_VERSION}/CHECKSUM.SHA256
+ARG APP_CHECKSUM=old
+EOF2
+  commit_all
+  sed -i 's/1.0.0/1.1.0/' Dockerfile
+  serve https://example.com/download/1.1.0/CHECKSUM.SHA256 "SHA256 (app-darwin.zip) = $(sha other)
+SHA256 (app-windows.zip) = $(sha another)
+"
+  local before
+  before="$(cat Dockerfile)"
+
+  run "${MAKE_DIR}/renovate.sh" update-dockerfile-checksums Dockerfile
+
+  assert_failure
+  assert_output --partial "app-linux.zip"
+  assert_equal "$(cat Dockerfile)" "${before}"
+}
