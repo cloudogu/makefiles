@@ -5,16 +5,19 @@ Renovate bumps `<PREFIX>_VERSION` in a Dockerfile but cannot update the checksum
 
 ## Dockerfile convention
 
-Every download gets three variables with the same prefix, defined in `ARG` or `ENV` instructions
-(four with the optional `<PREFIX>_CHECKSUM_URL`):
+Every download gets three variables with the same prefix (four with the optional `<PREFIX>_CHECKSUM_URL`).
+Put each variable in its own `ARG` line, all in the download stage, in the order
+`<PREFIX>_VERSION`, `<PREFIX>_URL`, `<PREFIX>_CHECKSUM_URL`, `<PREFIX>_CHECKSUM`:
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
+
 # renovate: datasource=github-releases depName=nodejs/node extractVersion=^v(?<version>.*)$
 ARG NODE_VERSION=22.11.0
 ARG NODE_URL=https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz
 ARG NODE_CHECKSUM_URL=https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt
 ARG NODE_CHECKSUM=83bf07dd343002a26211cf1fcd46a9d9534219aad42ee02847816940bf610a72
+
 RUN curl --fail --silent --show-error --location --retry 3 "${NODE_URL}" -o /tmp/node.tar.xz \
  && echo "${NODE_CHECKSUM}  /tmp/node.tar.xz" | sha256sum -c -
 ```
@@ -25,17 +28,10 @@ RUN curl --fail --silent --show-error --location --retry 3 "${NODE_URL}" -o /tmp
 - `<PREFIX>_CHECKSUM` is the sha256 of the download, maintained by `make update-dockerfile-checksums`.
 - Download in a separate stage and `COPY --from=` the result, so the variables do not end up in the final image.
 
-### Supported forms
+### Other supported forms
 
-`ARG` and `ENV` work the same way. The forms can be mixed in one file.
-
-One instruction per variable:
-
-```dockerfile
-ARG APP_VERSION=1.0.0
-ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
-ARG APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
-```
+The target also reads the forms below, and `ENV` instead of `ARG`. They work as long as all variables stay in the download stage
+and each URL comes in a later instruction than the variables it uses. Otherwise the target fails with "unresolved variables".
 
 One instruction continued with `\`:
 
@@ -52,13 +48,6 @@ Several variables on one line:
 ARG APP_VERSION=1.0.0 OTHER_VERSION=2.0.0
 ARG APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 ```
-
-Two rules for the variables a URL uses:
-
-- Define them in an earlier instruction. In `ARG APP_VERSION=1.0.0 APP_URL=https://example.com/app-${APP_VERSION}.zip`
-  the target cannot resolve `${APP_VERSION}` and fails with "unresolved variables".
-- Define them in the same build stage, after its `FROM`. The target ignores variables from other stages
-  and `ARG`s before the first `FROM`.
 
 Values can be quoted (`APP_CHECKSUM="3d45..."`). The quotes are kept when the checksum is updated.
 The legacy form `ENV NAME value` (without `=`) is ignored.
