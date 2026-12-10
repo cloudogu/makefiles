@@ -1,6 +1,6 @@
 # Set these to the desired values
 ARTIFACT_ID=makefiles
-VERSION=11.4.0
+VERSION=11.5.0
 MAKEFILES_VERSION=${VERSION}
 
 .DEFAULT_GOAL:=help
