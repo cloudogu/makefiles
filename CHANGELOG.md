@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v11.5.0] - 2026-12-10
+### Added
+- `renovate.mk` with the target `update-dockerfile-checksums`: updates `<PREFIX>_CHECKSUM` in Dockerfiles for every `<PREFIX>_URL`
+  whose resolved value (after expanding `${...}`, e.g. a new `<PREFIX>_VERSION`) changed since the last commit,
+  so Renovate PRs contain the matching checksum (see [docs](docs/development/renovate-dockerfile-checksums.md))
+  - an optional `<PREFIX>_CHECKSUM_URL` points to an upstream sha256 file (bare hash, `sha256sum` or BSD format);
+    the target fails if the download does not match it
+
 ## [v11.4.0] - 2026-12-09
 ### Added
 - `install-jq` downloads a pinned jq 1.8.2 (linux-amd64) to `.bin`; `prerelease_namespace`, `trivyscan` and the release targets run their scripts with it
