@@ -5,15 +5,15 @@ Renovate bumps `<PREFIX>_VERSION` in a Dockerfile but cannot update the checksum
 
 ## Dockerfile convention
 
-Every download gets three variables with the same prefix, defined in `ENV` or `ARG` instructions
+Every download gets three variables with the same prefix, defined in `ARG` or `ENV` instructions
 (four with the optional `<PREFIX>_CHECKSUM_URL`):
 
 ```dockerfile
 FROM registry.cloudogu.com/official/base:3.24.4-1 AS downloader
 # renovate: datasource=github-tags depName=swagger-api/swagger-ui extractVersion=^v(?<version>.*)$
-ENV SWAGGERUI_VERSION=5.35.0
-ENV SWAGGERUI_URL=https://github.com/swagger-api/swagger-ui/archive/refs/tags/v${SWAGGERUI_VERSION}.zip
-ENV SWAGGERUI_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+ARG SWAGGERUI_VERSION=5.35.0
+ARG SWAGGERUI_URL=https://github.com/swagger-api/swagger-ui/archive/refs/tags/v${SWAGGERUI_VERSION}.zip
+ARG SWAGGERUI_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o /tmp/swagger-ui.zip \
  && echo "${SWAGGERUI_CHECKSUM}  /tmp/swagger-ui.zip" | sha256sum -c -
 ```
@@ -31,25 +31,25 @@ RUN curl --fail --silent --show-error --location --retry 3 "${SWAGGERUI_URL}" -o
 One instruction per variable:
 
 ```dockerfile
-ENV APP_VERSION=1.0.0
-ENV APP_URL=https://example.com/app-${APP_VERSION}.zip
-ENV APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+ARG APP_VERSION=1.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip
+ARG APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 ```
 
 One instruction continued with `\`:
 
 ```dockerfile
-ENV APP_VERSION=1.0.0 \
+ARG APP_VERSION=1.0.0 \
     OTHER_VERSION=2.0.0
-ENV APP_URL=https://example.com/app-${APP_VERSION}.zip \
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip \
     APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 ```
 
 Several variables on one line:
 
 ```dockerfile
-ENV APP_VERSION=1.0.0 OTHER_VERSION=2.0.0
-ENV APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
+ARG APP_VERSION=1.0.0 OTHER_VERSION=2.0.0
+ARG APP_URL=https://example.com/app-${APP_VERSION}.zip APP_CHECKSUM=3d45cd8edc920a4a37f6c0d6d8b222c104c393ece1bc3ea5ff2bf37597044b50
 ```
 
 `${...}` only resolves variables from earlier instructions, never from the same one, because Docker does it that way
