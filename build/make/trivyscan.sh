@@ -8,7 +8,7 @@ set -o pipefail
 trivy_scan() {
   echo "Build image and get Tag-Name:"
   IMAGE_TAG="$(jq ".Image" --raw-output dogu.json):$(jq ".Version" --raw-output dogu.json)"
-  docker run -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity $SEVERITY $IMAGE_TAG
+  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity $SEVERITY $IMAGE_TAG
 }
 
 TYPE="${1}"
